@@ -49,7 +49,7 @@ set_copy_mode_bindings() {
         tmux bind-key -T copy-mode-vi "$(yank_wo_newline_key)" send-keys -X "$(yank_action)" "$copy_wo_newline_command"
         if [[ "$(yank_with_mouse)" == "on" ]]; then
             tmux bind-key -T copy-mode-vi MouseDragEnd1Pane send-keys -X "$(yank_action)" "$copy_command_mouse"
-            tmux bind-key -T copy-mode-vi DoubleClick1Pane send-keys -X select-word \; send-keys -X "$(yank_action)" "$copy_command_mouse"
+            tmux bind-key -T copy-mode-vi DoubleClick1Pane send-keys -X select-word '\;' send-keys -X "$(yank_action)" "$copy_command_mouse"
         fi
 
         tmux bind-key -T copy-mode "$(yank_key)" send-keys -X "$(yank_action)" "$copy_command"
@@ -58,7 +58,7 @@ set_copy_mode_bindings() {
         tmux bind-key -T copy-mode "$(yank_wo_newline_key)" send-keys -X "$(yank_action)" "$copy_wo_newline_command"
         if [[ "$(yank_with_mouse)" == "on" ]]; then
             tmux bind-key -T copy-mode MouseDragEnd1Pane send-keys -X "$(yank_action)" "$copy_command_mouse"
-            tmux bind-key -T copy-mode DoubleClick1Pane send-keys -X select-word \; send-keys -X "$(yank_action)" "$copy_command_mouse"
+            tmux bind-key -T copy-mode DoubleClick1Pane send-keys -X select-word '\;' send-keys -X "$(yank_action)" "$copy_command_mouse"
         fi
     else
         tmux bind-key -t vi-copy "$(yank_key)" copy-pipe "$copy_command"
@@ -87,7 +87,17 @@ set_normal_bindings() {
     if [[ "$(yank_with_mouse)" == "on" ]]; then
         local copy_command_mouse
         copy_command_mouse="$(clipboard_copy_command "true")"
-        tmux bind-key -n DoubleClick1Pane select-pane -t= \; copy-mode -M \; send-keys -X select-word \; send-keys -X "$(yank_action)" "$copy_command_mouse"
+        # The copy command is parsed again by tmux when the key is pressed, so
+        # single-quote it, escaping any single quotes it contains.
+        local quote="'" escaped_quote="'\\''"
+        local quoted_copy_command="'${copy_command_mouse//$quote/$escaped_quote}'"
+        # Like tmux's default binding, pass the event through to modes (e.g.
+        # choose-tree) and to applications that capture the mouse.
+        # '\;' keeps the separator as part of the binding.
+        tmux bind-key -n DoubleClick1Pane select-pane -t= '\;' \
+            if-shell -F '#{||:#{pane_in_mode},#{mouse_any_flag}}' \
+            'send-keys -M' \
+            "copy-mode -H ; send-keys -X select-word ; run-shell -d 0.3 ; send-keys -X $(yank_action) $quoted_copy_command"
     fi
 }
 
